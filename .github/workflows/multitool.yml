@@ -1,0 +1,40 @@
+name: Multitool
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Unpack the newest Multitool zip
+        run: |
+          zip=$(git -c core.quotepath=false log --name-only --diff-filter=AM --pretty=format: | grep -m1 -E '^Multitool.*\.zip$')
+          echo "Using: $zip"
+          unzip -o "$zip" -d project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test on a virtual phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          working-directory: project
+          script: gradle connectedDebugAndroidTest --no-daemon
+      - run: gradle assembleDebug --no-daemon
+        working-directory: project
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Multitool-apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
